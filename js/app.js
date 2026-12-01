@@ -1010,15 +1010,25 @@ function manualMarginFieldsFromDom() {
 }
 
 /* Formulaire de saisie libre ; `sale` fourni = modification d'une vente
-   manuelle existante (préremplie), sinon nouvelle vente. */
+   manuelle existante (préremplie), sinon nouvelle vente. Le champ
+   "Commercial" (réservé admin) permet de rattraper une ancienne vente
+   d'un autre utilisateur que soi-même — par défaut, l'utilisateur
+   actuellement filtré dans l'onglet Marges, sinon soi-même. */
 function manualSaleForm(sale) {
   const editing = !!sale;
   const val = (k) => editing ? num(sale[k]) : 0;
   const initialMarge = editing ? computeManualMarge(sale) : 0;
+  const defaultUserId = editing ? sale.userId : (MARGINS_USER_FILTER || CURRENT_USER.id);
+  const userSelect = ADMIN ? `
+      <label class="fld"><span>Commercial</span>
+        <select id="ms-user">
+          ${loadUsers().map((u) => `<option value="${u.id}" ${u.id === defaultUserId ? "selected" : ""}>${esc(u.name || u.username)}</option>`).join("")}
+        </select></label>` : "";
   return `<div class="subgrid"><h4>${editing ? "Modifier la vente en saisie libre" : "Nouvelle vente en saisie libre"}</h4>
     <p class="hint">À utiliser si un dossier a été signé sans passer par une proposition du simulateur,
       ou pour rattraper une vente d'un mois déjà écoulé.</p>
     <div class="grid">
+      ${userSelect}
       <label class="fld"><span>Date de la vente</span><input type="date" id="ms-date" value="${esc(editing ? sale.soldAt : todayISO())}"></label>
       <label class="fld"><span>Client</span><input type="text" id="ms-client" placeholder="Nom du client" value="${esc(editing ? sale.clientName : "")}"></label>
       <label class="fld"><span>Type</span><select id="ms-type">
@@ -2546,6 +2556,8 @@ document.addEventListener("click", async (e) => {
       const sale = existing || {
         id: cryptoId(), userId: CURRENT_USER.id, userName: CURRENT_USER.name, manual: true, sold: true,
       };
+      const userEl = document.getElementById("ms-user"); // admin seulement : rattache la vente à un autre commercial
+      if (userEl) { const u = getUserById(userEl.value); if (u) { sale.userId = u.id; sale.userName = u.name; } }
       sale.soldAt = val("ms-date") || todayISO();
       sale.clientName = client; sale.prospect = val("ms-type") === "prospect"; sale.machine = val("ms-machine").trim();
       MANUAL_MARGIN_INPUT_COLS.forEach(([k]) => { sale[k] = num(val("ms-" + k)); });
